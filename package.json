@@ -1,0 +1,1 @@
+{"name":"ai-for-smart-people","version":"0.2.0","private":true,"engines":{"node":">=20"},"scripts":{"start":"node server.mjs"}}
