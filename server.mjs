@@ -5,8 +5,9 @@ const limits=new Map();
 const server=http.createServer(async(req,res)=>{
 const reply=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
 try{
-if(req.method==='GET'&&req.url==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(await readFile(new URL('./public/index.html',import.meta.url)));}
-if(req.method!=='POST'||req.url!=='/api/chat')return reply(404,{error:'Not found'});
+const path=new URL(req.url,'http://localhost').pathname;
+if((req.method==='GET'||req.method==='HEAD')&&['/','/index.html'].includes(path)){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(await readFile(new URL('./public/index.html',import.meta.url)));}
+if(req.method!=='POST'||path!=='/api/chat')return reply(404,{error:'Not found'});
 if(!process.env.OPENAI_API_KEY||!process.env.OPENAI_MODEL||!process.env.BETA_ACCESS_CODE)return reply(503,{error:'AI service has not been configured by the owner.'});
 let body='';for await(const chunk of req){body+=chunk;if(body.length>16000)return reply(413,{error:'Request too large'});}
 const {mode,prompt,accessCode}=JSON.parse(body);
