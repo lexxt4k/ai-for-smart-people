@@ -26,6 +26,14 @@ function wantsLiveSearch(prompt){
 }
 function autoLiveMode(mode){return ['Smart Answers','Money Assistant','Business AI','Voice Assistant','Productivity'].includes(mode);}
 function searchQuery(prompt){return prompt.trim().replace(/\b(?:a|an)\s+once\s+of\s+(?=(?:gold|silver|platinum)\b)/ig,'an ounce of ');}
+function marketSearchOptions(prompt,today){
+ const q=searchQuery(prompt);
+ const metal=q.match(/\b(gold|silver|platinum|palladium)\b/i);
+ if(metal&&/\b(?:ounce|spot price|bullion price)\b/i.test(q)&&!/\b(?:ring|necklace|jewelry|jewellery|coin|scrap|karat|historical|history)\b/i.test(q)){
+  return {query:'Latest '+metal[1].toLowerCase()+' spot price in US dollars per troy ounce as of '+today+'; include the most recent market quote date or time and distinguish spot from retail prices.',topic:'finance',include_domains:['kitco.com','goldprice.org','bullionvault.com','lbma.org.uk','reuters.com','tradingeconomics.com'],max_age_hours:12};
+ }
+ return {query:q};
+}
 export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
  const key=(env.OPENAI_API_KEY||'').trim();
  const model=(env.OPENAI_MODEL||env.OPENAL_MODEL||'gpt-4o-mini').trim();
@@ -44,7 +52,7 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
     res.setHeader('Content-Type','text/html; charset=utf-8');
     return res.end(req.method==='HEAD'?undefined:await readFile(new URL('./public/index.html',import.meta.url)));
    }
-   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.1',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
+   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.2',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
    if(req.method!=='POST'||!['/api/chat','/api/images'].includes(path))return reply(404,{error:'Not found'});
    if(!req.headers['content-type']?.startsWith('application/json'))return reply(415,{error:'Expected JSON'});
    let body='';
@@ -81,7 +89,7 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
     if(tavilyCount>=20||tavilyRecent.length>=4)return reply(429,{error:'The shared live-search allowance has been reached. Please try later.',code:'search_limit'});
     tavilyCount++;tavilyRecent.push(Date.now());
     try{
-     const lookup=await fetchProvider('https://api.tavily.com/search',{method:'POST',headers:{Authorization:'Bearer '+tavilyKey,'Content-Type':'application/json'},body:JSON.stringify({query:searchQuery(prompt),search_depth:'basic',max_results:5,include_answer:'basic',include_raw_content:false,include_images:false,auto_parameters:false,safe_search:true}),signal:AbortSignal.timeout(40000)});
+     const lookup=await fetchProvider('https://api.tavily.com/search',{method:'POST',headers:{Authorization:'Bearer '+tavilyKey,'Content-Type':'application/json'},body:JSON.stringify({...marketSearchOptions(prompt,today),search_depth:'basic',max_results:5,include_answer:'basic',include_raw_content:false,include_images:false,auto_parameters:false,safe_search:true}),signal:AbortSignal.timeout(40000)});
      if(!lookup.ok){console.error('Live search service status',lookup.status);return reply(lookup.status===429?429:502,{error:lookup.status===429?'Live search has reached its provider limit. Please try again later.':'The live search provider is temporarily unavailable. Try again later.',code:'search_service_error'});}
      const result=await lookup.json();const citations=[],snippets=[],seen=new Set();
      for(const r of (Array.isArray(result.results)?result.results:[]).slice(0,8)){
