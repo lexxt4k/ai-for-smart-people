@@ -11,3 +11,7 @@ The dedicated Live Web Search mode uses OpenAI's Responses API web_search tool (
 Actual images from Openverse's anonymous API, with openly licensed results restricted to CC0, public domain, CC BY and CC BY-SA, attribution and source links. Image search does not make an OpenAI request. It uses its own shared rate limit; provider availability and search quality may vary.
 
 The browser uses the officially supported anonymous Openverse API directly when users choose Image Search. The Render proxy remains available for a native client, but the frontend does not depend on server-to-server access to Openverse. If the web-search provider cannot answer, the page offers an explicitly external web search link instead of a fabricated result.
+
+Smart Answers recognizes explicit requests for existing pictures (for example, “dog pics”) and switches to Image Search automatically. Requests to generate or edit an image are not silently treated as lookups.
+
+When TAVILY_API_KEY is configured, Live Web Search uses Tavily's basic Search API with safe search, up to five results and a cited short answer. It has an independent 20-per-day and four-per-minute shared process limit, no raw page extracts, and no added OpenAI call. The owner's Tavily account is on the free Researcher plan with pay-as-you-go off. Explicit requests for fresh weather, news, prices and other current facts route to Live Web Search from Smart Answers; picture requests still route to Image Search first.

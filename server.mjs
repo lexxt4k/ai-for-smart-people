@@ -16,7 +16,8 @@ const instructions={
 export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
  const key=(env.OPENAI_API_KEY||'').trim();
  const model=(env.OPENAI_MODEL||env.OPENAL_MODEL||'gpt-4o-mini').trim();
- let day='', daily=0, searches=0, imageDay='', imageCount=0, imageRecent=[], active=0, recent=[];
+ const tavilyKey=(env.TAVILY_API_KEY||'').trim();
+ let day='', daily=0, searches=0, imageDay='', imageCount=0, imageRecent=[], searchDay='', tavilyCount=0, tavilyRecent=[], active=0, recent=[];
  const validKey=()=>key.startsWith('sk-')&&key.length>25;
  const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -60,6 +61,27 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
     }catch{return reply(502,{error:'Could not connect to Openverse. Try again shortly.'});}
    }
    if(!modes.includes(mode)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000)return reply(400,{error:'Enter a message of 1–4,000 characters.'});
+   if(mode==='Live Web Search'&&tavilyKey.startsWith('tvly-')){
+    const today=new Date().toISOString().slice(0,10);if(searchDay!==today){searchDay=today;tavilyCount=0;}
+    tavilyRecent=tavilyRecent.filter(t=>Date.now()-t<60000);
+    if(tavilyCount>=20||tavilyRecent.length>=4)return reply(429,{error:'The shared live-search allowance has been reached. Please try later.',code:'search_limit'});
+    tavilyCount++;tavilyRecent.push(Date.now());
+    try{
+     const lookup=await fetchProvider('https://api.tavily.com/search',{method:'POST',headers:{Authorization:'Bearer '+tavilyKey,'Content-Type':'application/json'},body:JSON.stringify({query:prompt.trim(),search_depth:'basic',max_results:5,include_answer:'basic',include_raw_content:false,include_images:false,auto_parameters:false,safe_search:true}),signal:AbortSignal.timeout(40000)});
+     if(!lookup.ok){console.error('Live search service status',lookup.status);return reply(lookup.status===429?429:502,{error:lookup.status===429?'Live search has reached its provider limit. Please try again later.':'The live search provider is temporarily unavailable. Try again later.',code:'search_service_error'});}
+     const result=await lookup.json();const citations=[],snippets=[],seen=new Set();
+     for(const r of (Array.isArray(result.results)?result.results:[]).slice(0,8)){
+      if(typeof r.url!=='string'||r.url.length>2000)continue;
+      try{const u=new URL(r.url);if(!['https:','http:'].includes(u.protocol)||u.username||u.password||seen.has(u.href))continue;seen.add(u.href);
+       const title=String(r.title||u.hostname).slice(0,240);citations.push({url:u.href,title,start_index:null,end_index:null});
+       if(typeof r.content==='string')snippets.push(title+' — '+r.content.trim().slice(0,500));
+      }catch{}
+     }
+     if(!citations.length)return reply(502,{error:'The live search did not return source links. Try a different question.',code:'search_no_sources'});
+     const answer=typeof result.answer==='string'&&result.answer.trim()?result.answer.trim():'Live web matches:\n\n'+snippets.join('\n\n');
+     return reply(200,{text:answer,citations,searched:true,provider:'Tavily'});
+    }catch(e){console.error('Live search connection unavailable',e?.name||'Error');return reply(502,{error:'Could not connect to live web search. Please try again later.',code:'search_connection_error'});}
+   }
    if(!validKey())return reply(503,{error:'AI is offline: the owner must configure a valid OpenAI API key.',code:'key_missing_or_invalid'});
    const today=new Date().toISOString().slice(0,10);
    if(day!==today){day=today;daily=0;searches=0;}

@@ -1,7 +1,7 @@
 # AI FOR SMART PEOPLE — first native release
 
 ## Current verified state
-The public web app is live, has no beta code, and delivered a real OpenAI-generated response on December 26, 2026.
+The public web app is live, has no beta code, and delivered a real OpenAI-generated response, eight actual dog images from natural-language ‘Dog pics’, and an automatically routed Tavily live search with five clickable sources on December 26, 2026.
 Native iOS and Android JavaScript bundles have been exported successfully with Expo SDK 58. This is not a signed IPA or AAB, an installation on a physical device, or an app-store listing.
 No Apple/Google developer fees have been paid and no submission has been made.
 
@@ -11,7 +11,7 @@ No Apple/Google developer fees have been paid and no submission has been made.
 **Category:** Productivity
 **Short description:** Ask questions, draft text, translate, plan and save helpful AI answers.
 **Full description:** AI FOR SMART PEOPLE gives you a focused, easy-to-use text AI assistant. Explore ten tools for explanations, business planning, writing, image-prompt development, translation, voice scripts, personal-finance education, productivity, and live web search with citations, and actual image lookups. Save selected answers on your device or share them when you choose. Internet required for AI responses. AI can make mistakes; use independent judgment for important decisions. Image-prompt and voice-script modes produce text, not generated images or audio. Availability is subject to usage limits.
-**Price proposal:** Free to download; no in-app subscription or advertising in the first version. Avoid promising unlimited AI; current service has shared usage limits.
+**Owner-selected download price:** $0.99 one-time paid download on Apple App Store and Google Play (local currency tiers may vary). Optional Pro subscription, with $4.99/month proposed but not yet confirmed as a final subscription price. Base plan offers limited AI and search access; Pro must have clearly stated usage allowances, reliable per-user entitlements and cost controls. Do not advertise unlimited usage. App Store and Google Play billing must be configured under Ladon's developer accounts and verified before collecting payments. No checkout, developer fees, paid downloads or subscriptions have been activated yet.
 
 ## Release gates
 - Confirm the Apple Account and Google Account and developer identity (individual or organization), complete official enrollment and personally review required agreements. Apple USD $99 annually; Google Play USD $25 one time. No charges before approved checkout.
