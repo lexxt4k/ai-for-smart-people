@@ -34,6 +34,10 @@ function marketSearchOptions(prompt,today){
  }
  return {query:q};
 }
+function normalizeImageQuery(prompt){
+ let q=prompt.trim().replace(/^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:(?:i\s+(?:need|want|would like|am looking for|['’]m looking for))|(?:show|find|look up|search for|get|give|bring up|pull up|display))(?:\s+me)?\s+/i,'').replace(/^(?:some|a|an|the)\s+/i,'').replace(/^(?:pics?|photos?|photographs?|pictures?|images?)\s+(?:of\s+|for\s+)?/i,'').replace(/^(?:a|an|the)\s+/i,'').replace(/\s+(?:pics?|photos?|photographs?|pictures?|images?)\s*(?:please)?[.!?]?$/i,'').replace(/\s+please[.!?]?$/i,'').replace(/[.!?]+$/,'').trim();return q||prompt.trim();
+}
+function unsafeImageQuery(q){return /\b(?:porn(?:ography|ographic)?|explicit|naked|nudes?|nudity|sexual exploitation|sex(?:ual)?\s+acts?|nsfw|xxx|gore)\b/i.test(q);}
 export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
  const key=(env.OPENAI_API_KEY||'').trim();
  const model=(env.OPENAI_MODEL||env.OPENAL_MODEL||'gpt-4o-mini').trim();
@@ -52,16 +56,40 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
     res.setHeader('Content-Type','text/html; charset=utf-8');
     return res.end(req.method==='HEAD'?undefined:await readFile(new URL('./public/index.html',import.meta.url)));
    }
-   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.2',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
-   if(req.method!=='POST'||!['/api/chat','/api/images'].includes(path))return reply(404,{error:'Not found'});
+   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.3',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
+   if(req.method!=='POST'||!['/api/chat','/api/images','/api/web-images'].includes(path))return reply(404,{error:'Not found'});
    if(!req.headers['content-type']?.startsWith('application/json'))return reply(415,{error:'Expected JSON'});
    let body='';
    for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>16000)return reply(413,{error:'Request too large'});}
    let data;try{data=JSON.parse(body);}catch{return reply(400,{error:'Invalid JSON'});}
    const {mode:requestedMode,prompt}=data||{};let mode=requestedMode;
+
+   if(path==='/api/web-images'){
+    if(typeof prompt!=='string'||!prompt.trim()||prompt.length>200)return reply(400,{error:'Enter an image search of 1–200 characters.'});
+    const query=normalizeImageQuery(prompt);if(unsafeImageQuery(query))return reply(400,{error:'Image Search is limited to general-audience images.'});
+    if(!tavilyKey.startsWith('tvly-'))return reply(503,{error:'Web image search is temporarily unavailable.'});
+    const today=new Date().toISOString().slice(0,10);if(searchDay!==today){searchDay=today;tavilyCount=0;}
+    tavilyRecent=tavilyRecent.filter(t=>Date.now()-t<60000);
+    if(tavilyCount>=20||tavilyRecent.length>=4)return reply(429,{error:'The shared live-search allowance has been reached. Please try later.',code:'search_limit'});
+    tavilyCount++;tavilyRecent.push(Date.now());
+    try{
+     const lookup=await fetchProvider('https://api.tavily.com/search',{method:'POST',headers:{Authorization:'Bearer '+tavilyKey,'Content-Type':'application/json'},body:JSON.stringify({query:query+' pictures photos official images',search_depth:'basic',max_results:5,include_answer:false,include_raw_content:false,include_images:true,include_image_descriptions:true,auto_parameters:false,safe_search:true}),signal:AbortSignal.timeout(40000)});
+     if(!lookup.ok)return reply(lookup.status===429?429:502,{error:'Web image search is temporarily unavailable. Please try again later.'});
+     const data=await lookup.json(),images=[],citations=[],seen=new Set(),pages=new Map();
+     const safeUrl=value=>{try{if(typeof value!=='string'||value.length>2048)return null;const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null;}catch{return null;}};
+     for(const result of (Array.isArray(data.results)?data.results:[]).slice(0,8)){
+      const source=safeUrl(result.url),title=String(result.title||'Web source').slice(0,200);if(!source||unsafeImageQuery(title+' '+source))continue;citations.push({url:source,title});
+      for(const i of (Array.isArray(result.images)?result.images:[])){const photo=safeUrl(typeof i==='string'?i:i?.url);if(photo)pages.set(photo,{source,title});}
+     }
+     const add=(i,sourceHint)=>{const photo=safeUrl(typeof i==='string'?i:i?.url);if(!photo||seen.has(photo))return;const description=String(i?.description||sourceHint?.title||query+' image').slice(0,240);if(unsafeImageQuery(description+' '+photo))return;seen.add(photo);const page=pages.get(photo)||sourceHint;images.push({thumbnail:photo,source:page?.source||photo,title:description,creator:page?.title||new URL(photo).hostname,license:'Web image — rights not verified',licenseUrl:null,attribution:page?.title?'Source: '+page.title:'Image host: '+new URL(photo).hostname,licensed:false,sourceIsImage:!page?.source});};
+     for(const i of (Array.isArray(data.images)?data.images:[]))add(i);
+     for(const [photo,page] of pages)if(images.length<8)add(photo,page);
+     return reply(200,{images:images.slice(0,8),citations,provider:'Tavily',query,rightsVerified:false});
+    }catch(e){console.error('Web image search unavailable',e?.name||'Error');return reply(502,{error:'Could not connect to web image search. Try again shortly.'});}
+   }
    if(path==='/api/images'){
     if(typeof prompt!=='string'||!prompt.trim()||prompt.length>200)return reply(400,{error:'Enter an image search of 1–200 characters.'});
-    let query=prompt.trim().replace(/^(?:please\s+)?(?:show|find|look up|search for|get)(?:\s+me)?\s+(?:(?:a|an|the)\s+)?(?:pic(?:ture)?|photo|image)s?\s+(?:of\s+)?/i,'').replace(/^(?:a|an|the)\s+/i,'').trim();
+    let query=normalizeImageQuery(prompt);
     if(!query)query=prompt.trim();
     if(/\b(?:porn(?:ography)?|explicit sex|naked|nude|sexual exploitation)\b/i.test(query))return reply(400,{error:'Image Search is limited to general-audience images.'});
     const today=new Date().toISOString().slice(0,10);if(imageDay!==today){imageDay=today;imageCount=0;}
