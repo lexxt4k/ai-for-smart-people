@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {askAI,reportAI,MODES} from '../api.mjs';
+test('verified mode maps to live backend and no key is exposed',async()=>{let target;const result=await askAI(MODES[0].id,'tell me a joke',async(url,options)=>{target=url;assert.deepEqual(JSON.parse(options.body),{mode:'Smart Answers',prompt:'tell me a joke'});return Response.json({text:'real provider result stub'});});assert.equal(target,'https://ai-for-smart-people-1.onrender.com/api/chat');assert.equal(result,'real provider result stub');});
+test('show provider errors, never simulate successful AI',async()=>{await assert.rejects(askAI('Smart Answers','hi',async()=>Response.json({error:'Quota limit'},{status:429})),/Quota limit/);});
+test('report clearly fails if backend is not ready',async()=>{await assert.rejects(reportAI('Smart Answers','Other concern','',async()=>new Response(null,{status:404})),/not sent/);});

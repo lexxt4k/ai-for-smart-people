@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+dist-ios/
+dist-android/
+dist-check/
+*.jks
+*.keystore
+*.p8
+*.p12
+.env*
