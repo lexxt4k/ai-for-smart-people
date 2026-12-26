@@ -1,6 +1,6 @@
 # AI FOR SMART PEOPLE — Native app source
 Expo 58 / React Native 0.88.2 (iOS and Android)
-Native UI, eight tools, local saved responses, native sharing, explicit consent and in-app report UI. The web backend is live. Reports and the privacy URL require backend configuration before store submission.
+Native UI, ten tools including live and image search, local saved responses, native sharing, explicit consent and in-app report UI. The web backend is live. Reports and the privacy URL require backend configuration before store submission.
 
 ## Local verification
 npm ci

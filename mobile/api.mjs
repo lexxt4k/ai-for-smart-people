@@ -7,14 +7,18 @@ export const MODES=[
  {name:'Translator',id:'Translator',hint:'Enter your text and target language.',glyph:'文'},
  {name:'Voice Scripts',id:'Voice Assistant',hint:'Write a script or words to read aloud. Text only.',glyph:'≋'},
  {name:'Money Assistant',id:'Money Assistant',hint:'Explore a budget or financial concept. Educational only.',glyph:'$'},
- {name:'Productivity',id:'Productivity',hint:'Create a task list, plan or routine.',glyph:'✓'}];
+ {name:'Productivity',id:'Productivity',hint:'Create a task list, plan or routine.',glyph:'✓'},
+ {name:'Live Web Search',id:'Live Web Search',hint:'Find current news, weather, prices and facts with linked sources. Shared search allowance.',glyph:'⌕'},
+ {name:'Image Search',id:'Image Search',hint:'Find actual openly licensed photos. Search Openverse.',glyph:'▣'}];
 export async function askAI(mode,prompt,fetcher=fetch){
  if(!MODES.some(m=>m.id===mode)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000)throw Error('Enter a message between 1 and 4,000 characters.');
  const res=await fetcher(API+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,prompt:prompt.trim()})});
  const json=await res.json().catch(()=>({}));
  if(!res.ok)throw Error(json.error||'Could not reach the AI service.');
  if(typeof json.text!=='string'||!json.text.trim())throw Error('No response was returned. Please try again.');
- return json.text;
+ const citations=Array.isArray(json.citations)?json.citations.filter(c=>{try{const u=new URL(c.url);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password;}catch{return false;}}):[];
+ if(mode==='Live Web Search'&&(!json.searched||!citations.length))throw Error('Live search returned no verified sources.');
+ return {text:json.text,citations};
 }
 export async function reportAI(mode,reason,excerpt,fetcher=fetch){
  if(!['Harmful content','Inaccurate or misleading','Other concern'].includes(reason))throw Error('Choose a reason for the report.');
@@ -22,3 +26,5 @@ export async function reportAI(mode,reason,excerpt,fetcher=fetch){
  if(!response.ok)throw Error('Your report was not sent. Please try again later.');
  return (await response.json()).reportId;
 }
+
+export async function findImages(prompt,fetcher=fetch){let query=prompt.trim().replace(/^(?:please\s+)?(?:show|find|look up|search for|get)(?:\s+me)?\s+(?:(?:a|an|the)\s+)?(?:pic(?:ture)?|photo|image)s?\s+(?:of\s+)?/i,'').replace(/^(?:a|an|the)\s+/i,'').trim()||prompt.trim();if(!query||query.length>200)return {error:'Enter an image search of 1–200 characters.'};if(/\b(?:porn(?:ography)?|explicit sex|naked|nude|sexual exploitation)\b/i.test(query))return {error:'Image Search is limited to general-audience images.'};const u=new URL('https://api.openverse.org/v1/images/');u.search=new URLSearchParams({q:query,page_size:'12',mature:'false',license:'cc0,pdm,by,by-sa'}).toString();const res=await fetcher(u.href,{headers:{Accept:'application/json'},signal:AbortSignal.timeout?AbortSignal.timeout(20000):undefined});if(!res.ok)return {error:'The image provider is temporarily unavailable. Please try later.'};const json=await res.json();const safeUrl=value=>{try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password?url.href:null;}catch{return null;}};const images=[];for(const i of (Array.isArray(json.results)?json.results:[])){if(i.mature!==false||!['cc0','pdm','by','by-sa'].includes(i.license)||/\b(?:porn|sexual|naked|nude|explicit)\b/i.test(i.title||''))continue;const thumbnail=safeUrl(i.thumbnail),source=safeUrl(i.foreign_landing_url),licenseUrl=safeUrl(i.license_url);if(!thumbnail||new URL(thumbnail).hostname!=='api.openverse.org'||!source||!licenseUrl)continue;images.push({thumbnail,source,licenseUrl,title:String(i.title||'Image').slice(0,200),creator:String(i.creator||'Creator not listed').slice(0,200),license:i.license.toUpperCase()+' '+(i.license_version||''),attribution:String(i.attribution||'').slice(0,500)});if(images.length>=8)break;}return images.length?{images,provider:'Openverse',query}:{error:'No suitable openly licensed images found. Try a different search.'};}

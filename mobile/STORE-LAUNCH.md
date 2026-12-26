@@ -10,7 +10,7 @@ No Apple/Google developer fees have been paid and no submission has been made.
 **Subtitle:** Your everyday AI toolkit
 **Category:** Productivity
 **Short description:** Ask questions, draft text, translate, plan and save helpful AI answers.
-**Full description:** AI FOR SMART PEOPLE gives you a focused, easy-to-use text AI assistant. Explore eight tools for explanations, business planning, writing, image-prompt development, translation, voice scripts, personal-finance education, and productivity. Save selected answers on your device or share them when you choose. Internet required for AI responses. AI can make mistakes; use independent judgment for important decisions. Image-prompt and voice-script modes produce text, not generated images or audio. Availability is subject to usage limits.
+**Full description:** AI FOR SMART PEOPLE gives you a focused, easy-to-use text AI assistant. Explore ten tools for explanations, business planning, writing, image-prompt development, translation, voice scripts, personal-finance education, productivity, and live web search with citations, and actual image lookups. Save selected answers on your device or share them when you choose. Internet required for AI responses. AI can make mistakes; use independent judgment for important decisions. Image-prompt and voice-script modes produce text, not generated images or audio. Availability is subject to usage limits.
 **Price proposal:** Free to download; no in-app subscription or advertising in the first version. Avoid promising unlimited AI; current service has shared usage limits.
 
 ## Release gates
