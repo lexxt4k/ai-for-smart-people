@@ -52,11 +52,12 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
   const reply=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data));};
   try{
    const path=new URL(req.url,'http://localhost').pathname;
-   if((req.method==='GET'||req.method==='HEAD')&&['/','/index.html'].includes(path)){
+   const pageFile=new Map([['/','index.html'],['/index.html','index.html'],['/privacy','privacy.html'],['/privacy/','privacy.html'],['/support','support.html'],['/support/','support.html']]).get(path);
+   if((req.method==='GET'||req.method==='HEAD')&&pageFile){
     res.setHeader('Content-Type','text/html; charset=utf-8');
-    return res.end(req.method==='HEAD'?undefined:await readFile(new URL('./public/index.html',import.meta.url)));
+    return res.end(req.method==='HEAD'?undefined:await readFile(new URL('./public/'+pageFile,import.meta.url)));
    }
-   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.3',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
+   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.4',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
    if(req.method!=='POST'||!['/api/chat','/api/images','/api/web-images'].includes(path))return reply(404,{error:'Not found'});
    if(!req.headers['content-type']?.startsWith('application/json'))return reply(415,{error:'Expected JSON'});
    let body='';
