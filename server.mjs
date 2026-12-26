@@ -16,7 +16,7 @@ const instructions={
 export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
  const key=(env.OPENAI_API_KEY||'').trim();
  const model=(env.OPENAI_MODEL||env.OPENAL_MODEL||'gpt-4o-mini').trim();
- let day='', daily=0, searches=0, active=0, recent=[];
+ let day='', daily=0, searches=0, imageDay='', imageCount=0, imageRecent=[], active=0, recent=[];
  const validKey=()=>key.startsWith('sk-')&&key.length>25;
  const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -31,12 +31,34 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
     return res.end(req.method==='HEAD'?undefined:await readFile(new URL('./public/index.html',import.meta.url)));
    }
    if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.0'});
-   if(req.method!=='POST'||path!=='/api/chat')return reply(404,{error:'Not found'});
+   if(req.method!=='POST'||!['/api/chat','/api/images'].includes(path))return reply(404,{error:'Not found'});
    if(!req.headers['content-type']?.startsWith('application/json'))return reply(415,{error:'Expected JSON'});
    let body='';
    for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>16000)return reply(413,{error:'Request too large'});}
    let data;try{data=JSON.parse(body);}catch{return reply(400,{error:'Invalid JSON'});}
    const {mode,prompt}=data||{};
+   if(path==='/api/images'){
+    if(typeof prompt!=='string'||!prompt.trim()||prompt.length>200)return reply(400,{error:'Enter an image search of 1–200 characters.'});
+    let query=prompt.trim().replace(/^(?:please\s+)?(?:show|find|look up|search for|get)(?:\s+me)?\s+(?:(?:a|an|the)\s+)?(?:pic(?:ture)?|photo|image)s?\s+(?:of\s+)?/i,'').replace(/^(?:a|an|the)\s+/i,'').trim();
+    if(!query)query=prompt.trim();
+    if(/\b(?:porn(?:ography)?|explicit sex|naked|nude|sexual exploitation)\b/i.test(query))return reply(400,{error:'Image Search is limited to general-audience images.'});
+    const today=new Date().toISOString().slice(0,10);if(imageDay!==today){imageDay=today;imageCount=0;}
+    imageRecent=imageRecent.filter(t=>Date.now()-t<60000);if(imageCount>=20||imageRecent.length>=3)return reply(429,{error:'The shared image-search limit has been reached. Please try later.'});imageCount++;imageRecent.push(Date.now());
+    const url=new URL('https://api.openverse.org/v1/images/');url.search=new URLSearchParams({q:query,page_size:'12',mature:'false',license:'cc0,pdm,by,by-sa'}).toString();
+    try{
+     const result=await fetchProvider(url.href,{headers:{'User-Agent':'AIForSmartPeople/1.0 (https://ai-for-smart-people-1.onrender.com/; Image Search)'},signal:AbortSignal.timeout(18000)});
+     if(!result.ok)return reply(502,{error:'The image provider is temporarily unavailable. Please try later.'});
+     const json=await result.json();const images=[];
+     const safeUrl=value=>{try{if(typeof value!=='string'||value.length>2048)return null;const u=new URL(value);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null;}catch{return null;}};
+     for(const i of (Array.isArray(json.results)?json.results:[])){
+      if(i.mature!==false||!['cc0','pdm','by','by-sa'].includes(i.license)||/\b(?:porn|sexual|naked|nude|explicit)\b/i.test(i.title||''))continue;
+      const thumb=safeUrl(i.thumbnail),source=safeUrl(i.foreign_landing_url),license=safeUrl(i.license_url);if(!thumb||new URL(thumb).hostname!=='api.openverse.org'||!source||!license)continue;
+      images.push({thumbnail:thumb,source,licenseUrl:license,license:i.license.toUpperCase()+' '+(i.license_version||''),title:String(i.title||'Image').slice(0,200),creator:String(i.creator||'Creator not listed').slice(0,200),attribution:String(i.attribution||'').slice(0,500)});if(images.length>=8)break;
+     }
+     if(!images.length)return reply(404,{error:'No suitable openly licensed images found. Try another search.'});
+     return reply(200,{images,provider:'Openverse',query});
+    }catch{return reply(502,{error:'Could not connect to Openverse. Try again shortly.'});}
+   }
    if(!modes.includes(mode)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000)return reply(400,{error:'Enter a message of 1–4,000 characters.'});
    if(!validKey())return reply(503,{error:'AI is offline: the owner must configure a valid OpenAI API key.',code:'key_missing_or_invalid'});
    const today=new Date().toISOString().slice(0,10);
@@ -58,7 +80,7 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
     if(!upstream.ok){
       const e=await upstream.json().catch(()=>({}));const raw=e?.error?.code;const code=typeof raw==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(raw)?raw:'unknown';
       console.error('AI provider error',upstream.status,code);
-      if(upstream.status===401||upstream.status===403)return reply(503,{error:'AI is offline: OpenAI rejected the configured credentials or access.',code:'provider_auth'});
+      if(upstream.status===401||upstream.status===403)return reply(503,{error:live?'The live web-search connection is unavailable. Regular AI and Image Search are separate and still available.':'AI is offline: OpenAI rejected the configured credentials or access.',code:'provider_auth'});
       if(code==='insufficient_quota'||code==='billing_hard_limit_reached')return reply(503,{error:'AI is offline: OpenAI reports no available API quota or credit.',code:'provider_quota'});
       if(upstream.status===429)return reply(429,{error:'AI provider is busy. Please try again later.',code:'provider_rate_limit'});
       if(code==='model_not_found')return reply(503,{error:live?'Live web search is unavailable to this API account. Regular AI modes still work.':'The configured AI model is unavailable to this account.',code:'provider_model'});

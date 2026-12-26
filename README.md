@@ -6,3 +6,6 @@ Health: GET /api/health; chat: POST /api/chat with mode and prompt. Run node --t
 
 ## Live Web Search
 The dedicated Live Web Search mode uses OpenAI's Responses API web_search tool (one tool call per query with low search context). It returns validated HTTP(S) citation links and never pretends an unsourced answer is a live result. Searches share the app's request limits and have a separate cap of 3 per running process per UTC day. Provider search and token usage are charged at provider rates; the owner has configured a $1 monthly hard key limit (provider enforcement may be delayed). The model and provider account must support the search endpoint.
+
+## Image Search
+Actual images from Openverse's anonymous API, with openly licensed results restricted to CC0, public domain, CC BY and CC BY-SA, attribution and source links. Image search does not make an OpenAI request. It uses its own shared rate limit; provider availability and search quality may vary.
