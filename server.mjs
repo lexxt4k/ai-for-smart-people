@@ -49,9 +49,11 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
    daily++;if(live)searches++;recent.push(Date.now());active++;
    let upstream;
    try{
-    upstream=await fetchProvider('https://api.openai.com/v1/chat/completions',{
+    const system='You are AI FOR SMART PEOPLE. Today in UTC is '+today+'. '+instructions[mode]+' Be useful and accurate. Do not claim capabilities not available. '+(live?'Cite actual sources.':'You do not have live web access in this mode; recommend Live Web Search when fresh information is needed.')+' For high-stakes topics clarify limitations.';
+    const request=live?{model:'gpt-6.1-terra',input:[{role:'developer',content:system},{role:'user',content:prompt.trim()}],tools:[{type:'web_search',search_context_size:'low'}],tool_choice:'required',max_tool_calls:1,max_output_tokens:1000,reasoning:{effort:'low'},store:false}:{model,messages:[{role:'system',content:system},{role:'user',content:prompt.trim()}],max_completion_tokens:1000};
+    upstream=await fetchProvider(live?'https://api.openai.com/v1/responses':'https://api.openai.com/v1/chat/completions',{
       method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-      body:JSON.stringify({model:live?'gpt-5-search-api':model,...(live?{web_search_options:{}}:{}),messages:[{role:'system',content:'You are AI FOR SMART PEOPLE. Today in UTC is '+today+'. '+instructions[mode]+' Be useful and accurate. Do not claim capabilities not available. '+(live?'Cite actual sources.':'You do not have live web access in this mode; recommend Live Web Search when fresh information is needed.')+' For high-stakes topics clarify limitations.'},{role:'user',content:prompt.trim()}],max_completion_tokens:1000}),signal:AbortSignal.timeout(45000)
+      body:JSON.stringify(request),signal:AbortSignal.timeout(45000)
     });
     if(!upstream.ok){
       const e=await upstream.json().catch(()=>({}));const raw=e?.error?.code;const code=typeof raw==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(raw)?raw:'unknown';
@@ -62,7 +64,14 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
       if(code==='model_not_found')return reply(503,{error:live?'Live web search is unavailable to this API account. Regular AI modes still work.':'The configured AI model is unavailable to this account.',code:'provider_model'});
       return reply(502,{error:'AI provider returned an error. Please try again later.',code:'provider_error'});
     }
-    const out=await upstream.json();const message=out.choices?.[0]?.message;const answer=message?.content;
+    const out=await upstream.json();let message=out.choices?.[0]?.message;
+    if(live){
+     if(!Array.isArray(out.output)||!out.output.some(item=>item.type==='web_search_call'))return reply(502,{error:'The AI provider did not complete a live search. Please try another query later.',code:'search_not_run'});
+     let text='',annotations=[];
+     for(const item of out.output){if(item.type!=='message'||!Array.isArray(item.content))continue;for(const part of item.content){if(part.type!=='output_text'||typeof part.text!=='string')continue;const offset=text.length;text+=part.text;for(const a of (Array.isArray(part.annotations)?part.annotations:[])){if(a.type!=='url_citation')continue;annotations.push({type:'url_citation',url_citation:{url:a.url,title:a.title,start_index:Number.isInteger(a.start_index)?offset+a.start_index:null,end_index:Number.isInteger(a.end_index)?offset+a.end_index:null}});}}}
+     message={content:text,annotations};
+    }
+    const answer=message?.content;
     if(typeof answer!=='string'||!answer.trim())return reply(502,{error:'The AI returned an empty response. Try a shorter question.',code:'empty_response'});
     if(!live)return reply(200,{text:answer});
     const citations=[];
