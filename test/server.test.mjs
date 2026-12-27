@@ -38,3 +38,18 @@ test('web image fallback normalizes natural phrasing and returns images with hon
 test('web image fallback rejects explicit searches without using provider',async()=>withApp({TAVILY_API_KEY:'tvly-test-placeholder'},()=>{throw Error('Unexpected provider');},async base=>{const r=await fetch(base+'/api/web-images',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:'nude photos'})});assert.equal(r.status,400);}));
 
 test('public app policy and support pages are reachable without an API key',async()=>withApp({},()=>{throw Error('Unexpected provider')},async(base)=>{for(const path of ['/privacy','/support','/privacy/','/support/']){const response=await fetch(base+path);assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/text\/html/);const html=await response.text();assert.match(html,/lexxt4k@gmail\.com/);assert.doesNotMatch(html,/2250 W County Line|7325818343/);const head=await fetch(base+path,{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');}const home=await(await fetch(base)).text();assert.match(home,/href="\/privacy"/);assert.match(home,/href="\/support"/);assert.equal((await fetch(base+'/unknown')).status,404);}));
+
+test('web automatic visual requests handle dictation and preserve text intent',async()=>{
+ const {readFile}=await import('node:fs/promises');const {runInNewContext}=await import('node:vm');
+ const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
+ const start=html.indexOf('function creativeRequest'),end=html.indexOf('function unsafeImageQuery',start);
+ const classify=runInNewContext(html.slice(start,end)+';({wantsImageSearch,normalizeImageQuery,wantsLiveSearch})');
+ for(const [prompt,query] of [['Show. Me a cat','cat'],['Show me a cat','cat'],['show me the Eiffel Tower','Eiffel Tower'],['What does a fox look like?','fox'],['show me pictures of a dog','dog']]){
+  assert.equal(classify.wantsImageSearch(prompt),true);assert.equal(classify.normalizeImageQuery(prompt),query);
+ }
+ for(const prompt of ['show me how to make pizza','show me a recipe','show me a JavaScript example','show me the current gold price','show me nearby restaurants'])assert.equal(classify.wantsImageSearch(prompt),false);
+});
+test('web image provider receives cleaned implicit visual query',async()=>withApp({TAVILY_API_KEY:'tvly-test-placeholder'},async(url,opts)=>{
+ assert.equal(JSON.parse(opts.body).query,'cat pictures photos official images');
+ return Response.json({images:[{url:'https://example.com/cat.jpg',description:'Cat'}],results:[{url:'https://example.com/cat',title:'Cat photo',images:['https://example.com/cat.jpg']}]});
+},async base=>{const r=await fetch(base+'/api/web-images',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:'Show. Me a cat'})});assert.equal(r.status,200);assert.equal((await r.json()).images.length,1);}));

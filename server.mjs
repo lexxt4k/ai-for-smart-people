@@ -34,8 +34,21 @@ function marketSearchOptions(prompt,today){
  }
  return {query:q};
 }
+function normalizeDictation(prompt){
+ return String(prompt).trim().replace(/\b(show|find|give|get|let|tell)\s*[.,!?;:]+\s*(?=me\b)/gi,'$1 ').replace(/\b(me|to)\s*[.,!?;:]+\s*(?=\w)/gi,'$1 ').replace(/\bwhat\s*[.,!?;:]+\s*(?=does\b)/gi,'what ');
+}
+function visualSubject(prompt){
+ const q=normalizeDictation(prompt);
+ const request=q.match(/^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:show\s+me|let\s+me\s+see|display|can\s+i\s+see|i\s+(?:want|would\s+like)\s+to\s+see)\s+(.+?)\s*[.!?]*$/i);
+ const looks=q.match(/^(?:please\s+)?what\s+(?:does|do)\s+(.+?)\s+look\s+like\s*[.!?]*$/i);
+ return (request?.[1]||looks?.[1]||'').trim();
+}
 function normalizeImageQuery(prompt){
- let q=prompt.trim().replace(/^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:(?:i\s+(?:need|want|would like|am looking for|['’]m looking for))|(?:show|find|look up|search for|get|give|bring up|pull up|display))(?:\s+me)?\s+/i,'').replace(/^(?:some|a|an|the)\s+/i,'').replace(/^(?:pics?|photos?|photographs?|pictures?|images?)\s+(?:of\s+|for\s+)?/i,'').replace(/^(?:a|an|the)\s+/i,'').replace(/\s+(?:pics?|photos?|photographs?|pictures?|images?)\s*(?:please)?[.!?]?$/i,'').replace(/\s+please[.!?]?$/i,'').replace(/[.!?]+$/,'').trim();return q||prompt.trim();
+ let q=normalizeDictation(prompt);
+ const subject=visualSubject(q);
+ if(subject)q=subject;
+ q=q.replace(/^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:(?:i\s+(?:need|want|would like|am looking for|['’]m looking for))|(?:show|find|look up|search for|get|give|bring up|pull up|display))(?:\s+me)?\s+/i,'').replace(/^(?:some|a|an|the)\s+/i,'').replace(/^(?:pics?|photos?|photographs?|pictures?|images?)\s+(?:of\s+|for\s+)?/i,'').replace(/^(?:a|an|the)\s+/i,'').replace(/\s+(?:pics?|photos?|photographs?|pictures?|images?)\s*(?:please)?[.!?]?$/i,'').replace(/\s+please[.!?]?$/i,'').replace(/[.!?]+$/,'').trim();
+ return q||String(prompt).trim();
 }
 function unsafeImageQuery(q){return /\b(?:porn(?:ography|ographic)?|explicit|naked|nudes?|nudity|sexual exploitation|sex(?:ual)?\s+acts?|nsfw|xxx|gore)\b/i.test(q);}
 export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
@@ -57,7 +70,7 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
     res.setHeader('Content-Type','text/html; charset=utf-8');
     return res.end(req.method==='HEAD'?undefined:await readFile(new URL('./public/'+pageFile,import.meta.url)));
    }
-   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.4',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
+   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.5',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
    if(req.method!=='POST'||!['/api/chat','/api/images','/api/web-images'].includes(path))return reply(404,{error:'Not found'});
    if(!req.headers['content-type']?.startsWith('application/json'))return reply(415,{error:'Expected JSON'});
    let body='';
