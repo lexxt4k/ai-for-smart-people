@@ -20,11 +20,11 @@ export async function askAI(mode,prompt,fetcher=fetch){
  if(mode==='Live Web Search'&&(!json.searched||!citations.length))throw Error('Live search returned no verified sources.');
  return {text:json.text,citations};
 }
-export async function reportAI(mode,reason,excerpt,fetcher=fetch){
+export function reportEmailUrl(mode,reason,excerpt=''){
  if(!['Harmful content','Inaccurate or misleading','Other concern'].includes(reason))throw Error('Choose a reason for the report.');
- const response=await fetcher(API+'/api/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,reason,excerpt:excerpt.slice(0,2000)})});
- if(!response.ok)throw Error('Your report was not sent. Please try again later.');
- return (await response.json()).reportId;
+ const safeMode=MODES.some(m=>m.id===mode)?mode:'Smart Answers';
+ const body='Reason: '+reason+'\nTool: '+safeMode+(typeof excerpt==='string'&&excerpt.trim()?'\n\nOptional answer excerpt:\n'+excerpt.slice(0,1200):'')+'\n\nAdditional details (optional): ';
+ return 'mailto:lexxt4k@gmail.com?subject='+encodeURIComponent('AI FOR SMART PEOPLE response report')+'&body='+encodeURIComponent(body);
 }
 
 function creativeRequest(prompt){return /^(?:please\s+)?(?:can you\s+|could you\s+)?(?:write|draft|compose|invent|imagine|create|generate|draw|design|edit|translate|make up|tell me a joke)\b/i.test(prompt.trim());}
