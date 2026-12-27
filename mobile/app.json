@@ -9,11 +9,11 @@
     "ios": {
       "bundleIdentifier": "com.lexxt4k.aiforsmartpeople",
       "supportsTablet": true,
-      "buildNumber": "4"
+      "buildNumber": "5"
     },
     "android": {
       "package": "com.lexxt4k.aiforsmartpeople",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
         "backgroundColor": "#080e19"
@@ -25,6 +25,15 @@
         "projectId": "6f9f10d4-5f34-4980-ba9a-4eaa384c4708"
       }
     },
-    "owner": "lexxt4ks-team"
+    "owner": "lexxt4ks-team",
+    "plugins": [
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow AI FOR SMART PEOPLE to listen when you use Talk.",
+          "speechRecognitionPermission": "Allow AI FOR SMART PEOPLE to convert your voice to text."
+        }
+      ]
+    ]
   }
 }
