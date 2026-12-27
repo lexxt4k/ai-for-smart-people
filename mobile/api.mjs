@@ -10,15 +10,15 @@ export const MODES=[
  {name:'Productivity',id:'Productivity',hint:'Create a task list, plan or routine.',glyph:'✓'},
  {name:'Live Web Search',id:'Live Web Search',hint:'Find current news, weather, prices and facts with linked sources. Shared search allowance.',glyph:'⌕'},
  {name:'Image Search',id:'Image Search',hint:'Find actual openly licensed photos. Search Openverse.',glyph:'▣'}];
-export async function askAI(mode,prompt,fetcher=fetch){
+export async function askAI(mode,prompt,fetcher=fetch,context=[]){
  if(!MODES.some(m=>m.id===mode)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000)throw Error('Enter a message between 1 and 4,000 characters.');
- const res=await fetchWithDeadline(API+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,prompt:prompt.trim()})},50000,fetcher);
+ const res=await fetchWithDeadline(API+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,prompt:prompt.trim(),...(mode==='Smart Answers'&&Array.isArray(context)&&context.length?{context:context.slice(-4)}:{})})},65000,fetcher);
  const json=await res.json().catch(()=>({}));
  if(!res.ok)throw Error(json.error||'Could not reach the AI service.');
  if(typeof json.text!=='string'||!json.text.trim())throw Error('No response was returned. Please try again.');
  const citations=Array.isArray(json.citations)?json.citations.filter(c=>{try{const u=new URL(c.url);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password;}catch{return false;}}):[];
  if(mode==='Live Web Search'&&(!json.searched||!citations.length))throw Error('Live search returned no verified sources.');
- return {text:json.text,citations};
+ return {text:json.text,citations,searched:!!json.searched};
 }
 export function reportEmailUrl(mode,reason,excerpt=''){
  if(!['Harmful content','Inaccurate or misleading','Other concern'].includes(reason))throw Error('Choose a reason for the report.');

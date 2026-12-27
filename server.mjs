@@ -29,13 +29,26 @@ function searchQuery(prompt){return prompt.trim().replace(/\b(?:a|an)\s+once\s+o
 function marketSearchOptions(prompt,today){
  const q=searchQuery(prompt);
  const metal=q.match(/\b(gold|silver|platinum|palladium)\b/i);
- if(metal&&/\b(?:ounce|spot price|bullion price)\b/i.test(q)&&!/\b(?:ring|necklace|jewelry|jewellery|coin|scrap|karat|historical|history)\b/i.test(q)){
+ if(metal&&/\b(?:ounce|spot price|bullion price|price of|price|cost)\b/i.test(q)&&!/\b(?:ring|necklace|jewelry|jewellery|coin|scrap|karat|historical|history)\b/i.test(q)){
   return {query:'Latest '+metal[1].toLowerCase()+' spot price in US dollars per troy ounce as of '+today+'; include the most recent market quote date or time and distinguish spot from retail prices.',topic:'finance',include_domains:['kitco.com','goldprice.org','bullionvault.com','lbma.org.uk','reuters.com','tradingeconomics.com'],max_age_hours:12};
  }
  return {query:q};
 }
+function normalizeDictation(prompt){
+ return String(prompt).trim().replace(/\b(show|find|give|get|let|tell)\s*[.,!?;:]+\s*(?=me\b)/gi,'$1 ').replace(/\b(me|to)\s*[.,!?;:]+\s*(?=\w)/gi,'$1 ').replace(/\bwhat\s*[.,!?;:]+\s*(?=does\b)/gi,'what ');
+}
+function visualSubject(prompt){
+ const q=normalizeDictation(prompt);
+ const request=q.match(/^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:show\s+me|let\s+me\s+see|display|can\s+i\s+see|i\s+(?:want|would\s+like)\s+to\s+see)\s+(.+?)\s*[.!?]*$/i);
+ const looks=q.match(/^(?:please\s+)?what\s+(?:does|do)\s+(.+?)\s+look\s+like\s*[.!?]*$/i);
+ return (request?.[1]||looks?.[1]||'').trim();
+}
 function normalizeImageQuery(prompt){
- let q=prompt.trim().replace(/^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:(?:i\s+(?:need|want|would like|am looking for|['’]m looking for))|(?:show|find|look up|search for|get|give|bring up|pull up|display))(?:\s+me)?\s+/i,'').replace(/^(?:some|a|an|the)\s+/i,'').replace(/^(?:pics?|photos?|photographs?|pictures?|images?)\s+(?:of\s+|for\s+)?/i,'').replace(/^(?:a|an|the)\s+/i,'').replace(/\s+(?:pics?|photos?|photographs?|pictures?|images?)\s*(?:please)?[.!?]?$/i,'').replace(/\s+please[.!?]?$/i,'').replace(/[.!?]+$/,'').trim();return q||prompt.trim();
+ let q=normalizeDictation(prompt);
+ const subject=visualSubject(q);
+ if(subject)q=subject;
+ q=q.replace(/^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:(?:i\s+(?:need|want|would like|am looking for|['’]m looking for))|(?:show|find|look up|search for|get|give|bring up|pull up|display))(?:\s+me)?\s+/i,'').replace(/^(?:some|a|an|the)\s+/i,'').replace(/^(?:pics?|photos?|photographs?|pictures?|images?)\s+(?:of\s+|for\s+)?/i,'').replace(/^(?:a|an|the)\s+/i,'').replace(/\s+(?:pics?|photos?|photographs?|pictures?|images?)\s*(?:please)?[.!?]?$/i,'').replace(/\s+please[.!?]?$/i,'').replace(/[.!?]+$/,'').trim();
+ return q||String(prompt).trim();
 }
 function unsafeImageQuery(q){return /\b(?:porn(?:ography|ographic)?|explicit|naked|nudes?|nudity|sexual exploitation|sex(?:ual)?\s+acts?|nsfw|xxx|gore)\b/i.test(q);}
 export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
@@ -44,6 +57,7 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
  const tavilyKey=(env.TAVILY_API_KEY||'').trim();
  let day='', daily=0, searches=0, imageDay='', imageCount=0, imageRecent=[], searchDay='', tavilyCount=0, tavilyRecent=[], active=0, recent=[];
  const validKey=()=>key.startsWith('sk-')&&key.length>25;
+ const pages=new Map();const page=(file)=>{if(!pages.has(file))pages.set(file,readFile(new URL('./public/'+file,import.meta.url)).catch(e=>{pages.delete(file);throw e;}));return pages.get(file);};
  const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
@@ -52,17 +66,19 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
   const reply=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data));};
   try{
    const path=new URL(req.url,'http://localhost').pathname;
-   if((req.method==='GET'||req.method==='HEAD')&&['/','/index.html'].includes(path)){
+   const pageFile=new Map([['/','index.html'],['/index.html','index.html'],['/privacy','privacy.html'],['/privacy/','privacy.html'],['/support','support.html'],['/support/','support.html']]).get(path);
+   if((req.method==='GET'||req.method==='HEAD')&&pageFile){
     res.setHeader('Content-Type','text/html; charset=utf-8');
-    return res.end(req.method==='HEAD'?undefined:await readFile(new URL('./public/index.html',import.meta.url)));
+    return res.end(req.method==='HEAD'?undefined:await page(pageFile));
    }
-   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.3',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
+   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.7',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
    if(req.method!=='POST'||!['/api/chat','/api/images','/api/web-images'].includes(path))return reply(404,{error:'Not found'});
    if(!req.headers['content-type']?.startsWith('application/json'))return reply(415,{error:'Expected JSON'});
    let body='';
-   for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>16000)return reply(413,{error:'Request too large'});}
+   for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>36000)return reply(413,{error:'Request too large'});}
    let data;try{data=JSON.parse(body);}catch{return reply(400,{error:'Invalid JSON'});}
    const {mode:requestedMode,prompt}=data||{};let mode=requestedMode;
+   const context=Array.isArray(data?.context)?data.context.slice(-4).filter(m=>m&&['user','assistant'].includes(m.role)&&typeof m.content==='string'&&m.content.trim()).map(m=>({role:m.role,content:m.content.trim().slice(0,m.role==='user'?1000:1600)})):[];
 
    if(path==='/api/web-images'){
     if(typeof prompt!=='string'||!prompt.trim()||prompt.length>200)return reply(400,{error:'Enter an image search of 1–200 characters.'});
@@ -73,7 +89,7 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
     if(tavilyCount>=20||tavilyRecent.length>=4)return reply(429,{error:'The shared live-search allowance has been reached. Please try later.',code:'search_limit'});
     tavilyCount++;tavilyRecent.push(Date.now());
     try{
-     const lookup=await fetchProvider('https://api.tavily.com/search',{method:'POST',headers:{Authorization:'Bearer '+tavilyKey,'Content-Type':'application/json'},body:JSON.stringify({query:query+' pictures photos official images',search_depth:'basic',max_results:5,include_answer:false,include_raw_content:false,include_images:true,include_image_descriptions:true,auto_parameters:false,safe_search:true}),signal:AbortSignal.timeout(40000)});
+     const lookup=await fetchProvider('https://api.tavily.com/search',{method:'POST',headers:{Authorization:'Bearer '+tavilyKey,'Content-Type':'application/json'},body:JSON.stringify({query:query+' pictures photos official images',search_depth:'basic',max_results:5,include_answer:false,include_raw_content:false,include_images:true,include_image_descriptions:true,auto_parameters:false,safe_search:true}),signal:AbortSignal.timeout(18000)});
      if(!lookup.ok)return reply(lookup.status===429?429:502,{error:'Web image search is temporarily unavailable. Please try again later.'});
      const data=await lookup.json(),images=[],citations=[],seen=new Set(),pages=new Map();
      const safeUrl=value=>{try{if(typeof value!=='string'||value.length>2048)return null;const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null;}catch{return null;}};
@@ -94,16 +110,16 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
     if(/\b(?:porn(?:ography)?|explicit sex|naked|nude|sexual exploitation)\b/i.test(query))return reply(400,{error:'Image Search is limited to general-audience images.'});
     const today=new Date().toISOString().slice(0,10);if(imageDay!==today){imageDay=today;imageCount=0;}
     imageRecent=imageRecent.filter(t=>Date.now()-t<60000);if(imageCount>=20||imageRecent.length>=3)return reply(429,{error:'The shared image-search limit has been reached. Please try later.'});imageCount++;imageRecent.push(Date.now());
-    const url=new URL('https://api.openverse.org/v1/images/');url.search=new URLSearchParams({q:query,page_size:'12',mature:'false',license:'cc0,pdm,by,by-sa'}).toString();
+    const url=new URL('https://api.openverse.org/v1/images/');url.search=new URLSearchParams({q:query,page_size:'8',mature:'false',license:'cc0,pdm,by,by-sa'}).toString();
     try{
-     const result=await fetchProvider(url.href,{headers:{'User-Agent':'AIForSmartPeople/1.0 (https://ai-for-smart-people-1.onrender.com/; Image Search)'},signal:AbortSignal.timeout(18000)});
+     const result=await fetchProvider(url.href,{headers:{'User-Agent':'AIForSmartPeople/1.0 (https://ai-for-smart-people-1.onrender.com/; Image Search)'},signal:AbortSignal.timeout(7500)});
      if(!result.ok)return reply(502,{error:'The image provider is temporarily unavailable. Please try later.'});
      const json=await result.json();const images=[];
      const safeUrl=value=>{try{if(typeof value!=='string'||value.length>2048)return null;const u=new URL(value);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:null;}catch{return null;}};
      for(const i of (Array.isArray(json.results)?json.results:[])){
       if(i.mature!==false||!['cc0','pdm','by','by-sa'].includes(i.license)||/\b(?:porn|sexual|naked|nude|explicit)\b/i.test(i.title||''))continue;
       const thumb=safeUrl(i.thumbnail),source=safeUrl(i.foreign_landing_url),license=safeUrl(i.license_url);if(!thumb||new URL(thumb).hostname!=='api.openverse.org'||!source||!license)continue;
-      images.push({thumbnail:thumb,source,licenseUrl:license,license:i.license.toUpperCase()+' '+(i.license_version||''),title:String(i.title||'Image').slice(0,200),creator:String(i.creator||'Creator not listed').slice(0,200),attribution:String(i.attribution||'').slice(0,500)});if(images.length>=8)break;
+      images.push({thumbnail:thumb,source,licenseUrl:license,license:i.license.toUpperCase()+' '+(i.license_version||''),title:String(i.title||'Image').slice(0,200),creator:String(i.creator||'Creator not listed').slice(0,200),attribution:String(i.attribution||'').slice(0,500)});if(images.length>=6)break;
      }
      if(!images.length)return reply(404,{error:'No suitable openly licensed images found. Try another search.'});
      return reply(200,{images,provider:'Openverse',query});
@@ -117,7 +133,7 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
     if(tavilyCount>=20||tavilyRecent.length>=4)return reply(429,{error:'The shared live-search allowance has been reached. Please try later.',code:'search_limit'});
     tavilyCount++;tavilyRecent.push(Date.now());
     try{
-     const lookup=await fetchProvider('https://api.tavily.com/search',{method:'POST',headers:{Authorization:'Bearer '+tavilyKey,'Content-Type':'application/json'},body:JSON.stringify({...marketSearchOptions(prompt,today),search_depth:'basic',max_results:5,include_answer:'basic',include_raw_content:false,include_images:false,auto_parameters:false,safe_search:true}),signal:AbortSignal.timeout(40000)});
+     const lookup=await fetchProvider('https://api.tavily.com/search',{method:'POST',headers:{Authorization:'Bearer '+tavilyKey,'Content-Type':'application/json'},body:JSON.stringify({...marketSearchOptions(prompt,today),search_depth:'basic',max_results:5,include_answer:'basic',include_raw_content:false,include_images:false,auto_parameters:false,safe_search:true}),signal:AbortSignal.timeout(25000)});
      if(!lookup.ok){console.error('Live search service status',lookup.status);return reply(lookup.status===429?429:502,{error:lookup.status===429?'Live search has reached its provider limit. Please try again later.':'The live search provider is temporarily unavailable. Try again later.',code:'search_service_error'});}
      const result=await lookup.json();const citations=[],snippets=[],seen=new Set();
      for(const r of (Array.isArray(result.results)?result.results:[]).slice(0,8)){
@@ -144,11 +160,11 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
    daily++;if(live)searches++;recent.push(Date.now());active++;
    let upstream;
    try{
-    const system='You are AI FOR SMART PEOPLE. Today in UTC is '+today+'. '+instructions[mode]+' Be useful and accurate. Do not claim capabilities not available. '+(live?'Cite actual sources.':'You do not have live web access on this call. If the question depends on up-to-date facts, return exactly [[LIVE_SEARCH_REQUIRED]] without guessing, quoting historical prices, or telling the user to search elsewhere. Otherwise answer normally.')+' For high-stakes topics clarify limitations.';
-    const request=live?{model:'gpt-6.1-terra',input:[{role:'developer',content:system},{role:'user',content:prompt.trim()}],tools:[{type:'web_search',search_context_size:'low'}],tool_choice:'required',max_tool_calls:1,max_output_tokens:1000,reasoning:{effort:'low'},store:false}:{model,messages:[{role:'system',content:system},{role:'user',content:prompt.trim()}],max_completion_tokens:1000};
+    const concise=prompt.trim().length<=160&&!creativeRequest(prompt)&&! /\b(?:detailed|comprehensive|step.by.step|thorough|explain in depth|compare|essay|write|draft|plan)\b/i.test(prompt); const system='You are AI FOR SMART PEOPLE. Today in UTC is '+today+'. '+instructions[mode]+' Be useful and accurate. Do not claim capabilities not available. '+(live?'Cite actual sources.':'You do not have live web access on this call. If the question depends on up-to-date facts, return exactly [[LIVE_SEARCH_REQUIRED]] without guessing, quoting historical prices, or telling the user to search elsewhere. Otherwise answer normally.')+' For high-stakes topics clarify limitations.'+(concise?' Lead with the answer. Keep simple answers concise, usually 1–3 sentences, unless the question calls for more detail.':'');
+    const request=live?{model:'gpt-6.1-terra',input:[{role:'developer',content:system},{role:'user',content:prompt.trim()}],tools:[{type:'web_search',search_context_size:'low'}],tool_choice:'required',max_tool_calls:1,max_output_tokens:1000,reasoning:{effort:'low'},store:false}:{model,messages:[{role:'system',content:system},...(mode==='Smart Answers'?context:[]),{role:'user',content:prompt.trim()}],max_completion_tokens:concise?420:1000};
     upstream=await fetchProvider(live?'https://api.openai.com/v1/responses':'https://api.openai.com/v1/chat/completions',{
       method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-      body:JSON.stringify(request),signal:AbortSignal.timeout(45000)
+      body:JSON.stringify(request),signal:AbortSignal.timeout(live?45000:30000)
     });
     if(!upstream.ok){
       const e=await upstream.json().catch(()=>({}));const raw=e?.error?.code;const code=typeof raw==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(raw)?raw:'unknown';
