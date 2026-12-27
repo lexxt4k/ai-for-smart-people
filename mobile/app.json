@@ -9,11 +9,11 @@
     "ios": {
       "bundleIdentifier": "com.lexxt4k.aiforsmartpeople",
       "supportsTablet": true,
-      "buildNumber": "2"
+      "buildNumber": "3"
     },
     "android": {
       "package": "com.lexxt4k.aiforsmartpeople",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
         "backgroundColor": "#080e19"

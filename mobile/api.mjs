@@ -40,9 +40,30 @@ function wantsLiveSearch(prompt){
 }
 function autoLiveMode(mode){return ['Smart Answers','Money Assistant','Business AI','Voice Assistant','Productivity'].includes(mode);}
 function searchQuery(prompt){return prompt.trim().replace(/\b(?:a|an)\s+once\s+of\s+(?=(?:gold|silver|platinum)\b)/ig,'an ounce of ');}
-function wantsImageSearch(prompt){const q=prompt.trim();if(/\b(?:generate|create|draw|design|edit|modify|enhance|prompt for|describe|explain|analyze|analyse)\b/i.test(q))return false;return /\b(?:show|find|look up|search for|get|give)(?:\s+me)?\s+(?:(?:some|a|an|the)\s+)?(?:pics?|photos?|pictures?|images?)\s+(?:of\s+)?\S+/i.test(q)||/\b(?:pics?|photos?|pictures?|images?)\s+of\s+\S+/i.test(q)||/\S+\s+(?:pics?|photos?|pictures?|images?)\s*(?:please)?[.!?]?$/i.test(q);}
+function normalizeDictation(prompt){
+ return String(prompt).trim().replace(/\b(show|find|give|get|let|tell)\s*[.,!?;:]+\s*(?=me\b)/gi,'$1 ').replace(/\b(me|to)\s*[.,!?;:]+\s*(?=\w)/gi,'$1 ').replace(/\bwhat\s*[.,!?;:]+\s*(?=does\b)/gi,'what ');
+}
+function visualSubject(prompt){
+ const q=normalizeDictation(prompt);
+ const request=q.match(/^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:show\s+me|let\s+me\s+see|display|can\s+i\s+see|i\s+(?:want|would\s+like)\s+to\s+see)\s+(.+?)\s*[.!?]*$/i);
+ const looks=q.match(/^(?:please\s+)?what\s+(?:does|do)\s+(.+?)\s+look\s+like\s*[.!?]*$/i);
+ return (request?.[1]||looks?.[1]||'').trim();
+}
+function wantsImageSearch(prompt){
+ const q=normalizeDictation(prompt);
+ if(/\b(?:generate|create|draw|design|edit|modify|enhance|prompt for|describe|explain|analyze|analyse)\b/i.test(q))return false;
+ if(/\b(?:show|find|look up|search for|get|give|display)(?:\s+me)?\s+(?:(?:some|a|an|the)\s+)?(?:pics?|photos?|photographs?|pictures?|images?)\s+(?:of\s+)?\S+/i.test(q)||/\b(?:pics?|photos?|photographs?|pictures?|images?)\s+of\s+\S+/i.test(q)||/\S+\s+(?:pics?|photos?|photographs?|pictures?|images?)\s*(?:please)?[.!?]?$/i.test(q))return true;
+ const subject=visualSubject(q);
+ if(!subject||subject.length>160||wantsLiveSearch(q)||/\b(?:code\s+examples?|programming\s+examples?|javascript|typescript|python\s+code|example\s+code|examples?|tutorials?|recipes?|equations?|calculations?|instructions?)\b/i.test(subject))return false;
+ // Implicit "show me" requests for visible subjects; keep requests for instructions, text, data, or personal records in the normal answer/search path.
+ return !/^(?:(?:a|an|the|some|my|your)\s+)*(?:how|what|why|when|where|whether|if|ways?\b|steps?\b|instructions?\b|tutorial\b|examples?\b|sample\b|list\b|table\b|chart\b|graph\b|report\b|summary\b|recipe\b|plan\b|guide\b|code\b|script\b|program\b|formula\b|calculation\b|equation\b|math\b|proof\b|answer\b|definition\b|meaning\b|translation\b|story\b|poem\b|joke\b|message\b|email\b|letter\b|document\b|contract\b|resume\b|résumé\b|budget\b|schedule\b|itinerary\b|directions?\b|map\b|account\b|balance\b|password\b|data\b|statistics\b|number\b|search results?\b|information\b|details?\b|difference\b|comparison\b|options?\b|ideas?\b|weather\b|news\b|prices?\b|scores?\b|settings\b|history\b|conversation\b|receipt\b|ticket\b|invoice\b|workout\b|routine\b)/i.test(subject);
+}
 function normalizeImageQuery(prompt){
- let q=prompt.trim().replace(/^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:(?:i\s+(?:need|want|would like|am looking for|['’]m looking for))|(?:show|find|look up|search for|get|give|bring up|pull up|display))(?:\s+me)?\s+/i,'').replace(/^(?:some|a|an|the)\s+/i,'').replace(/^(?:pics?|photos?|photographs?|pictures?|images?)\s+(?:of\s+|for\s+)?/i,'').replace(/^(?:a|an|the)\s+/i,'').replace(/\s+(?:pics?|photos?|photographs?|pictures?|images?)\s*(?:please)?[.!?]?$/i,'').replace(/\s+please[.!?]?$/i,'').replace(/[.!?]+$/,'').trim();return q||prompt.trim();
+ let q=normalizeDictation(prompt);
+ const subject=visualSubject(q);
+ if(subject)q=subject;
+ q=q.replace(/^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:(?:i\s+(?:need|want|would like|am looking for|['’]m looking for))|(?:show|find|look up|search for|get|give|bring up|pull up|display))(?:\s+me)?\s+/i,'').replace(/^(?:some|a|an|the)\s+/i,'').replace(/^(?:pics?|photos?|photographs?|pictures?|images?)\s+(?:of\s+|for\s+)?/i,'').replace(/^(?:a|an|the)\s+/i,'').replace(/\s+(?:pics?|photos?|photographs?|pictures?|images?)\s*(?:please)?[.!?]?$/i,'').replace(/\s+please[.!?]?$/i,'').replace(/[.!?]+$/,'').trim();
+ return q||String(prompt).trim();
 }
 function unsafeImageQuery(q){return /\b(?:porn(?:ography|ographic)?|explicit|naked|nudes?|nudity|sexual exploitation|sex(?:ual)?\s+acts?|nsfw|xxx|gore)\b/i.test(q);}
 async function webImageFallback(query, fetcher=fetch){try{const response=await fetcher(API+'/api/web-images',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:query})});const data=await response.json();return response.ok?data:{error:data.error||'Web image search is temporarily unavailable.',query};}catch{return {error:'Web image search is temporarily unavailable.',query};}}
