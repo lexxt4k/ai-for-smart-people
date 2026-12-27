@@ -53,3 +53,5 @@ test('web image provider receives cleaned implicit visual query',async()=>withAp
  assert.equal(JSON.parse(opts.body).query,'cat pictures photos official images');
  return Response.json({images:[{url:'https://example.com/cat.jpg',description:'Cat'}],results:[{url:'https://example.com/cat',title:'Cat photo',images:['https://example.com/cat.jpg']}]});
 },async base=>{const r=await fetch(base+'/api/web-images',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:'Show. Me a cat'})});assert.equal(r.status,200);assert.equal((await r.json()).images.length,1);}));
+
+test('quick factual responses request a smaller output while detailed ones retain capacity',async()=>{let limits=[];await withApp({OPENAI_API_KEY:mockKey},async(url,opts)=>{const body=JSON.parse(opts.body);limits.push(body.max_completion_tokens);return Response.json({choices:[{message:{content:'Answer.'}}]});},async(base)=>{assert.equal((await chat(base,{mode:'Smart Answers',prompt:'What is 2 plus 2?'})).status,200);assert.equal((await chat(base,{mode:'Smart Answers',prompt:'Give a detailed explanation of gravity'})).status,200);});assert.deepEqual(limits,[650,1000]);});
