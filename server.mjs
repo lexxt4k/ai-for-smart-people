@@ -71,7 +71,7 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
     res.setHeader('Content-Type','text/html; charset=utf-8');
     return res.end(req.method==='HEAD'?undefined:await page(pageFile));
    }
-   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.7',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
+   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.8',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
    if(req.method!=='POST'||!['/api/chat','/api/images','/api/web-images'].includes(path))return reply(404,{error:'Not found'});
    if(!req.headers['content-type']?.startsWith('application/json'))return reply(415,{error:'Expected JSON'});
    let body='';
