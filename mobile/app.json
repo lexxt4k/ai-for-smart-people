@@ -9,11 +9,14 @@
     "ios": {
       "bundleIdentifier": "com.lexxt4k.aiforsmartpeople",
       "supportsTablet": true,
-      "buildNumber": "5"
+      "buildNumber": "6",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "AI FOR SMART PEOPLE does not request access to your photo library. A bundled device library references photo-sharing APIs; your personal photos are not read or uploaded by the app."
+      }
     },
     "android": {
       "package": "com.lexxt4k.aiforsmartpeople",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
         "backgroundColor": "#080e19"
