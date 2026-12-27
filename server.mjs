@@ -29,7 +29,7 @@ function searchQuery(prompt){return prompt.trim().replace(/\b(?:a|an)\s+once\s+o
 function marketSearchOptions(prompt,today){
  const q=searchQuery(prompt);
  const metal=q.match(/\b(gold|silver|platinum|palladium)\b/i);
- if(metal&&/\b(?:ounce|spot price|bullion price)\b/i.test(q)&&!/\b(?:ring|necklace|jewelry|jewellery|coin|scrap|karat|historical|history)\b/i.test(q)){
+ if(metal&&/\b(?:ounce|spot price|bullion price|price of|price|cost)\b/i.test(q)&&!/\b(?:ring|necklace|jewelry|jewellery|coin|scrap|karat|historical|history)\b/i.test(q)){
   return {query:'Latest '+metal[1].toLowerCase()+' spot price in US dollars per troy ounce as of '+today+'; include the most recent market quote date or time and distinguish spot from retail prices.',topic:'finance',include_domains:['kitco.com','goldprice.org','bullionvault.com','lbma.org.uk','reuters.com','tradingeconomics.com'],max_age_hours:12};
  }
  return {query:q};
@@ -57,6 +57,7 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
  const tavilyKey=(env.TAVILY_API_KEY||'').trim();
  let day='', daily=0, searches=0, imageDay='', imageCount=0, imageRecent=[], searchDay='', tavilyCount=0, tavilyRecent=[], active=0, recent=[];
  const validKey=()=>key.startsWith('sk-')&&key.length>25;
+ const pages=new Map();const page=(file)=>{if(!pages.has(file))pages.set(file,readFile(new URL('./public/'+file,import.meta.url)).catch(e=>{pages.delete(file);throw e;}));return pages.get(file);};
  const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
@@ -68,15 +69,16 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
    const pageFile=new Map([['/','index.html'],['/index.html','index.html'],['/privacy','privacy.html'],['/privacy/','privacy.html'],['/support','support.html'],['/support/','support.html']]).get(path);
    if((req.method==='GET'||req.method==='HEAD')&&pageFile){
     res.setHeader('Content-Type','text/html; charset=utf-8');
-    return res.end(req.method==='HEAD'?undefined:await readFile(new URL('./public/'+pageFile,import.meta.url)));
+    return res.end(req.method==='HEAD'?undefined:await page(pageFile));
    }
-   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.6',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
+   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.7',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
    if(req.method!=='POST'||!['/api/chat','/api/images','/api/web-images'].includes(path))return reply(404,{error:'Not found'});
    if(!req.headers['content-type']?.startsWith('application/json'))return reply(415,{error:'Expected JSON'});
    let body='';
-   for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>16000)return reply(413,{error:'Request too large'});}
+   for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>36000)return reply(413,{error:'Request too large'});}
    let data;try{data=JSON.parse(body);}catch{return reply(400,{error:'Invalid JSON'});}
    const {mode:requestedMode,prompt}=data||{};let mode=requestedMode;
+   const context=Array.isArray(data?.context)?data.context.slice(-4).filter(m=>m&&['user','assistant'].includes(m.role)&&typeof m.content==='string'&&m.content.trim()).map(m=>({role:m.role,content:m.content.trim().slice(0,m.role==='user'?1000:1600)})):[];
 
    if(path==='/api/web-images'){
     if(typeof prompt!=='string'||!prompt.trim()||prompt.length>200)return reply(400,{error:'Enter an image search of 1–200 characters.'});
@@ -158,8 +160,8 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
    daily++;if(live)searches++;recent.push(Date.now());active++;
    let upstream;
    try{
-    const concise=prompt.trim().length<=160&&!creativeRequest(prompt)&&! /\b(?:detailed|comprehensive|step.by.step|thorough|explain in depth|compare|essay|write|draft|plan)\b/i.test(prompt); const system='You are AI FOR SMART PEOPLE. Today in UTC is '+today+'. '+instructions[mode]+' Be useful and accurate. Do not claim capabilities not available. '+(live?'Cite actual sources.':'You do not have live web access on this call. If the question depends on up-to-date facts, return exactly [[LIVE_SEARCH_REQUIRED]] without guessing, quoting historical prices, or telling the user to search elsewhere. Otherwise answer normally.')+' For high-stakes topics clarify limitations.'+(concise?' Lead with the answer. Keep simple answers concise, usually 1–4 sentences, unless the question calls for more detail.':'');
-    const request=live?{model:'gpt-6.1-terra',input:[{role:'developer',content:system},{role:'user',content:prompt.trim()}],tools:[{type:'web_search',search_context_size:'low'}],tool_choice:'required',max_tool_calls:1,max_output_tokens:1000,reasoning:{effort:'low'},store:false}:{model,messages:[{role:'system',content:system},{role:'user',content:prompt.trim()}],max_completion_tokens:concise?650:1000};
+    const concise=prompt.trim().length<=160&&!creativeRequest(prompt)&&! /\b(?:detailed|comprehensive|step.by.step|thorough|explain in depth|compare|essay|write|draft|plan)\b/i.test(prompt); const system='You are AI FOR SMART PEOPLE. Today in UTC is '+today+'. '+instructions[mode]+' Be useful and accurate. Do not claim capabilities not available. '+(live?'Cite actual sources.':'You do not have live web access on this call. If the question depends on up-to-date facts, return exactly [[LIVE_SEARCH_REQUIRED]] without guessing, quoting historical prices, or telling the user to search elsewhere. Otherwise answer normally.')+' For high-stakes topics clarify limitations.'+(concise?' Lead with the answer. Keep simple answers concise, usually 1–3 sentences, unless the question calls for more detail.':'');
+    const request=live?{model:'gpt-6.1-terra',input:[{role:'developer',content:system},{role:'user',content:prompt.trim()}],tools:[{type:'web_search',search_context_size:'low'}],tool_choice:'required',max_tool_calls:1,max_output_tokens:1000,reasoning:{effort:'low'},store:false}:{model,messages:[{role:'system',content:system},...(mode==='Smart Answers'?context:[]),{role:'user',content:prompt.trim()}],max_completion_tokens:concise?420:1000};
     upstream=await fetchProvider(live?'https://api.openai.com/v1/responses':'https://api.openai.com/v1/chat/completions',{
       method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
       body:JSON.stringify(request),signal:AbortSignal.timeout(live?45000:30000)
