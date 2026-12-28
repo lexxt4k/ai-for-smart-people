@@ -34,11 +34,58 @@ function autoLiveMode(mode){return ['Smart Answers','Money Assistant','Business 
 function searchQuery(prompt){return prompt.trim().replace(/\b(?:a|an)\s+once\s+of\s+(?=(?:gold|silver|platinum)\b)/ig,'an ounce of ');}
 function marketSearchOptions(prompt,today){
  const q=searchQuery(prompt);
+ if(goldQuoteQuestion(q))return {query:'Kitco live gold spot price USD per troy ounce latest quoted date and time, bid price',topic:'finance',include_domains:['kitco.com'],max_age_hours:24};
  const metal=q.match(/\b(gold|silver|platinum|palladium)\b/i);
  if(metal&&/\b(?:ounce|spot price|bullion price|price of|price|cost)\b/i.test(q)&&!/\b(?:ring|necklace|jewelry|jewellery|coin|scrap|karat|historical|history)\b/i.test(q)){
   return {query:'Latest '+metal[1].toLowerCase()+' spot price in US dollars per troy ounce as of '+today+'; include the most recent market quote date or time and distinguish spot from retail prices.',topic:'finance',include_domains:['kitco.com','goldprice.org','bullionvault.com','lbma.org.uk','reuters.com','tradingeconomics.com'],max_age_hours:12};
  }
  return {query:q};
+}
+
+// For spot-gold questions, use an actual dated source quote, never Tavily's generated price.
+function goldQuoteQuestion(prompt){
+ return /\bgold\b/i.test(prompt)&&/\b(?:ounce|once|spot price|bullion price|price|cost|going for|worth)\b/i.test(prompt)&&!/\b(?:ring|necklace|jewelry|jewellery|coin|scrap|karat|historical|history|futures|forecast|predict)\b/i.test(prompt);
+}
+function sourceQuoteInstant(date,time,period,zone){
+ const d=Date.parse(date+' UTC');if(!Number.isFinite(d))return null;
+ const [hours,minutes]=time.split(':').map(Number);
+ if(!Number.isInteger(hours)||hours<1||hours>12||minutes>59)return null;
+ const h=hours%12+(period.toLowerCase().startsWith('p')?12:0);
+ const local=d+(h*60+minutes)*60000;
+ if(!/^ET$/i.test(zone))return local+(/^EST$/i.test(zone)?5:4)*3600000;
+ const fmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ for(const offset of [4,5]){
+  const utc=local+offset*3600000;
+  const parts=Object.fromEntries(fmt.formatToParts(new Date(utc)).filter(p=>p.type!=='literal').map(p=>[p.type,Number(p.value)]));
+  if(Date.UTC(parts.year,parts.month-1,parts.day,parts.hour,parts.minute)===local)return utc;
+ }
+ return null;
+}
+function datedGoldQuote(results,now=Date.now()){
+ const matches=[];
+ const re=/\b(?:the\s+)?(?:current\s+)?(?:price of gold|gold (?:spot )?price)\s+(?:is|was|at)\s+(?:USD\s*)?\$\s*([\d,]+(?:\.\d{1,2})?)\s+per\s+troy\s+ounce(?:\s*\([^)]{0,60}\))?\s+as\s+of\s+([A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4})\s*[,·–-]?\s+(\d{1,2}:\d{2})\s*(a\.?m\.?|p\.?m\.?)\s+(ET|EST|EDT)\b/ig;
+ for(const r of results){
+  try{
+   const u=new URL(r.url);if(u.protocol!=='https:'||u.username||u.password||!['kitco.com','www.kitco.com'].includes(u.hostname)||!/^\/charts\/gold\/?$/.test(u.pathname))continue;
+   if(typeof r.content!=='string')continue;
+   for(const m of r.content.matchAll(re)){
+    const value=Number(m[1].replace(/,/g,''));const instant=sourceQuoteInstant(m[2].replace(/\./g,''),m[3],m[4],m[5]);
+    if(!Number.isFinite(value)||value<=0||!instant||instant>now+300000)continue;
+    matches.push({value,instant,url:u.href});
+   }
+  }catch{}
+ }
+ if(!matches.length)return null;
+ matches.sort((a,b)=>b.instant-a.instant);
+ const q=matches[0];if(matches.some(v=>v.instant===q.instant&&v.value!==q.value))return null;
+ const asOf=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',dateStyle:'medium',timeStyle:'short'}).format(new Date(q.instant))+' ET';
+ const amount=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(q.value);
+ const gram=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(q.value/31.1034768);
+ const older=now-q.instant>12*3600000;
+ return {text:(older?'Latest dated quote I could verify (older; not a current price): ':'Latest dated quote I could verify: ')+amount+' USD per troy ounce of spot gold ('+gram+' USD per gram), as reported by Kitco on '+asOf+'. The price may have changed; check the live source before relying on it.',citations:[{url:q.url,title:'Kitco gold spot chart',start_index:null,end_index:null}],searched:true,provider:'Tavily'};
+}
+function goldQuoteUnavailable(citations=[]){
+ return {text:'I searched for the current gold spot price but could not verify a dated USD-per-troy-ounce quote. I won’t guess or present an old price as current. Check the Kitco live gold chart for its latest quote and timestamp.',citations:citations.length?citations:[{url:'https://www.kitco.com/charts/gold',title:'Kitco live gold chart (direct reference, quote not verified)',start_index:null,end_index:null}],searched:citations.length>0,provider:'Tavily'};
 }
 function normalizeDictation(prompt){
  return String(prompt).trim().replace(/\b(show|find|give|get|let|tell)\s*[.,!?;:]+\s*(?=me\b)/gi,'$1 ').replace(/\b(me|to)\s*[.,!?;:]+\s*(?=\w)/gi,'$1 ').replace(/\bwhat\s*[.,!?;:]+\s*(?=does\b)/gi,'what ');
@@ -77,7 +124,7 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
     res.setHeader('Content-Type','text/html; charset=utf-8');
     return res.end(req.method==='HEAD'?undefined:await page(pageFile));
    }
-   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.9',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
+   if(req.method==='GET'&&path==='/api/health')return reply(200,{status:'online',aiConfigured:validKey(),version:'1.0.10',liveSearchConfigured:tavilyKey.startsWith('tvly-')});
    if(req.method!=='POST'||!['/api/chat','/api/images','/api/web-images'].includes(path))return reply(404,{error:'Not found'});
    if(!req.headers['content-type']?.startsWith('application/json'))return reply(415,{error:'Expected JSON'});
    let body='';
@@ -156,6 +203,7 @@ export function createApp({env=process.env,fetchProvider=globalThis.fetch}={}){
        if(typeof r.content==='string')snippets.push(title+' — '+r.content.trim().slice(0,500));
       }catch{}
      }
+     if(goldQuoteQuestion(prompt))return reply(200,datedGoldQuote(Array.isArray(result.results)?result.results:[])||goldQuoteUnavailable(citations));
      if(!citations.length)return reply(502,{error:'The live search did not return source links. Try a different question.',code:'search_no_sources'});
      const answer=typeof result.answer==='string'&&result.answer.trim()?result.answer.trim():'Live web matches:\n\n'+snippets.join('\n\n');
      return reply(200,{text:answer,citations,searched:true,provider:'Tavily'});
